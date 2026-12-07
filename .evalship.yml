@@ -1,0 +1,7 @@
+monitor:
+  generate-names:
+    - json
+    # app.py parses the answer with json.loads and needs a non-empty list of strings.
+    - matches: '^\s*\[\s*"(?:[^"\\]|\\.)*"(?:\s*,\s*"(?:[^"\\]|\\.)*")*\s*\]\s*$'
+    - judge: "Does the answer hold exactly as many names as the request asked for?"
+    - judge: "Do all names fit the requested kind (creative, memorable, modern software project names; clean, descriptive camelCase variable names; catchy, brandable tech startup company names; or cute, friendly pet names) and the context or theme, when the request gives one?"
