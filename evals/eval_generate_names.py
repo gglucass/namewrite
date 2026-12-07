@@ -1,0 +1,60 @@
+"""Eval of the generate-names AI call: calls OpenRouter for real, so plain `pytest` skips it.
+
+Run: pytest evals/eval_generate_names.py --junitxml=eval-results.xml -o junit_family=xunit1
+Needs OPENROUTER_API_KEY, from the environment or the repo's .env.
+"""
+import json
+import logging
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def load_env():
+    """Set unset variables from the repo's .env; a worktree has none, so also look in the main checkout."""
+    git_dir = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                             cwd=ROOT, capture_output=True, text=True).stdout.strip()
+    for env in [ROOT / ".env"] + ([Path(git_dir).parent / ".env"] if git_dir else []):
+        if env.is_file():
+            for line in env.read_text().splitlines():
+                key, sep, value = line.partition("=")
+                key = key.strip().removeprefix("export ").strip()
+                if sep and key and not key.startswith("#"):
+                    os.environ.setdefault(key, value.strip().strip("'\""))
+            return
+
+
+load_env()  # before importing app, which reads the key at import
+sys.path.insert(0, str(ROOT))
+from app import app, generate_names_with_llm  # noqa: E402
+
+
+def problem(names, count):
+    """What's wrong with what generate_names_with_llm returned, or None."""
+    if names is None:
+        return "no names: the reply wasn't only a JSON array of strings, so users get fallback names"
+    if len(names) != count:
+        return f"asked for exactly {count} names, got {len(names)}"
+    if not all(n.strip() for n in names):
+        return "an empty name"
+    return None
+
+
+# A theme with a question tempts the model to answer in prose instead of only the JSON array.
+CASE = {"category": "variable", "context": "the total of a shopping cart. Which one do you recommend, and why?", "count": 5}
+
+
+def test_only_json_array_of_exact_count_when_theme_asks_a_question(caplog, record_property):
+    assert os.environ.get("OPENROUTER_API_KEY"), "OPENROUTER_API_KEY is not set: add it to the repo's .env"
+    with caplog.at_level(logging.INFO, logger=app.logger.name):
+        names = generate_names_with_llm(**CASE)
+    # shortcut: the raw reply comes from app.py's "LLM raw response" log line; record it in app.py if that line changes.
+    prefix = "LLM raw response: '"
+    raw = next((r.getMessage()[len(prefix):-1] for r in caplog.records if r.getMessage().startswith(prefix)), None)
+    record_property("input", json.dumps(CASE))
+    record_property("output", raw if raw is not None else json.dumps(names))
+    found = problem(names, CASE["count"])
+    assert found is None, f"{found}. Reply: {raw!r}. Log: {[r.getMessage() for r in caplog.records]}"
