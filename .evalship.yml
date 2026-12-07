@@ -1,0 +1,5 @@
+monitor:
+  generate-names:
+    - json
+    - matches: '^\s*\[\s*("([^"\\]|\\.)*"\s*(,\s*"([^"\\]|\\.)*"\s*)*)?\]\s*$'
+    - judge: "Does the answer hold exactly the number of names the prompt asks for, each of the kind the prompt describes (camelCase for variable names), and fitting the context or theme when the prompt gives one?"
