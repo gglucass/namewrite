@@ -60,7 +60,9 @@ Return ONLY a JSON array of strings, nothing else. Example: ["Name1", "Name2", "
                     {"role": "user", "content": prompt}
                 ],
                 "temperature": 0.8,
-                "max_tokens": 200
+                "max_tokens": 200,
+                # Names this call in evalship Monitor, which gets it through OpenRouter's Broadcast
+                "trace": {"call": "generate-names"}
             },
             timeout=30
         )
