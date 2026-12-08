@@ -1,0 +1,6 @@
+monitor:
+  generate-names:
+    - json
+    # app.py parses the answer as a list of strings; an empty list falls back to random names
+    - matches: '^\s*\[\s*"'
+    - judge: "Does the answer list exactly the number of names the prompt asks for, each fitting the category description it gives (memorable, modern software project names; descriptive camelCase variable names; brandable tech startup company names; or cute, friendly pet names) and the context/theme when one is given?"
