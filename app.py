@@ -16,6 +16,10 @@ app = Flask(__name__)
 OPENROUTER_API_KEY = os.environ.get("OPENROUTER_API_KEY")
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1/chat/completions"
 
+# Tags each call for evalship Monitor (via OpenRouter Broadcast): its name, plus the deployed commit when the host sets one
+RELEASE = os.environ.get("RAILWAY_GIT_COMMIT_SHA") or os.environ.get("RENDER_GIT_COMMIT") or os.environ.get("SOURCE_VERSION")
+TRACE = {"call": "generate-names", "release": RELEASE} if RELEASE else {"call": "generate-names"}
+
 # Fallback names when API is unavailable
 FALLBACK_NAMES = {
     "project": ["Aurora", "Nexus", "Spark", "Horizon", "Pulse", "Echo", "Nova", "Zenith", "Apex", "Ember"],
@@ -60,7 +64,8 @@ Return ONLY a JSON array of strings, nothing else. Example: ["Name1", "Name2", "
                     {"role": "user", "content": prompt}
                 ],
                 "temperature": 0.8,
-                "max_tokens": 200
+                "max_tokens": 200,
+                "trace": TRACE
             },
             timeout=30
         )
