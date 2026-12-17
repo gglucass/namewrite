@@ -6,9 +6,32 @@ Run: OPENROUTER_API_KEY=... TINYEVAL_CALLS=eval-calls.jsonl \
 import json
 import os
 import re
+import subprocess
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def load_dotenv(path):
+    """Set KEY=value lines from path into os.environ, without overriding what is already set."""
+    # shortcut: no multi-line values or ${VAR} expansion; switch to python-dotenv if .env needs them.
+    if not os.path.isfile(path):
+        return
+    with open(path) as f:
+        for line in f:
+            line = line.strip().removeprefix("export ")
+            if line and not line.startswith("#") and "=" in line:
+                key, value = line.split("=", 1)
+                os.environ.setdefault(key.strip(), value.strip().strip("'\""))
+
+
+# Locally the key lives in the checkout's gitignored .env (a worktree reads the main checkout's); CI sets it as a variable.
+git_dir = subprocess.run(["git", "-C", ROOT, "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                         capture_output=True, text=True).stdout.strip()
+for checkout in [ROOT] + ([os.path.dirname(git_dir)] if git_dir else []):
+    load_dotenv(os.path.join(checkout, ".env"))
+
+sys.path.insert(0, ROOT)
 import app  # noqa: E402
 
 CAMEL_CASE = re.compile(r"^[a-z][a-zA-Z0-9]*$")

@@ -1,10 +1,11 @@
 """Tests of the eval's checks on made-up replies. No model call, so plain `pytest` runs them."""
 import json
+import os
 from unittest import mock
 
 import pytest
 
-from eval_name_generation import app, check_variable_names
+from eval_name_generation import app, check_variable_names, load_dotenv
 
 CONTEXT = "Python script that reads CSV invoices and totals them per client"
 RIGHT = '["invoiceRows", "clientTotals", "csvReader", "invoiceParser", "totalsByClient"]'
@@ -46,3 +47,11 @@ def test_records_the_call(tmp_path, monkeypatch):
     entry = json.loads(calls.read_text())
     assert entry["call"] == "generate_names" and entry["output"] == RIGHT
     assert entry["input_tokens"] == 60 and entry["output_tokens"] == 20 and CONTEXT in entry["input"]
+
+
+def test_load_dotenv(tmp_path, monkeypatch):
+    env_file = tmp_path / ".env"
+    env_file.write_text('# comment\nexport A_KEY="one"\nB_KEY=two=2\n\nC_KEY=from-file\n')
+    monkeypatch.setattr(os, "environ", {"C_KEY": "already-set"})
+    load_dotenv(env_file)
+    assert os.environ == {"A_KEY": "one", "B_KEY": "two=2", "C_KEY": "already-set"}
