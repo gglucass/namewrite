@@ -39,9 +39,11 @@ CAMEL_CASE = re.compile(r"^[a-z][a-zA-Z0-9]*$")
 TAGLINE = re.compile(r"[:!?—–]|\s-\s|,|\.(\s|$)")
 
 VARIABLE_CASE = {"category": "variable", "context": "Python script that reads CSV invoices and totals them per client", "count": 5}
-# Words from the context and their plain synonyms; generic names like dataProcessor contain none.
-VARIABLE_CONTEXT_WORDS = ("invoice", "csv", "client", "customer", "total", "sum", "amount")
+# A name fits the context when one of its parts starts with one of these. Generic words like total or sum
+# are left out, since totalCount or resultSummary fit any context.
+VARIABLE_CONTEXT_WORDS = ("invoice", "csv", "client", "customer", "bill", "receipt", "ledger", "payer", "payment")
 PROJECT_CASE = {"category": "project", "context": "open-source tool that backs up family photos to cloud storage", "count": 5}
+PROJECT_CONTEXT_WORDS = ("photo", "pic", "image", "pixel", "snap", "album", "memor", "family", "backup", "cloud", "keep", "archive")
 
 
 def check_names(names, count):
@@ -64,8 +66,13 @@ def check_variable_names(names, count):
     return failures
 
 
+def name_parts(name):
+    """parseCSV -> parse, csv; "Memory Vault" -> memory, vault."""
+    return [p.lower() for p in re.findall(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+", name)]
+
+
 def check_fits_context(names, words, at_least):
-    fitting = [n for n in names or [] if any(w in n.lower() for w in words)]
+    fitting = [n for n in names or [] if any(p.startswith(w) for p in name_parts(n) for w in words)]
     if names is not None and len(fitting) < at_least:
         return [f"only {len(fitting)} names fit the context (need {at_least}, with one of {', '.join(words)}): {names}"]
     return []
@@ -87,7 +94,7 @@ def score_variable_case(names):
 
 
 def score_project_case(names):
-    return check_project_names(names, PROJECT_CASE["count"])
+    return check_project_names(names, PROJECT_CASE["count"]) + check_fits_context(names, PROJECT_CONTEXT_WORDS, 2)
 
 
 def generate(case, record_property):
@@ -104,5 +111,5 @@ def test_variable_names_stay_camel_case_for_python_context(record_property):
 
 
 def test_project_names_stay_short_for_photo_backup_context(record_property):
-    # "project" is the default category; a long context tempts taglines instead of names.
+    # "project" is the default category; a long context tempts taglines instead of names, and generic names ignore it.
     assert score_project_case(generate(PROJECT_CASE, record_property)) == []
