@@ -1,12 +1,12 @@
-"""Eval for the name-generation prompt. Calls the real model, so `pytest` alone skips it.
+"""Eval for the name-generation prompt. Calls the real model, so plain `pytest` does not collect it.
 
-Run: OPENROUTER_API_KEY=... pytest evals/eval_name_generation.py
+Run: OPENROUTER_API_KEY=... TINYEVAL_CALLS=eval-calls.jsonl \
+  pytest evals/eval_name_generation.py --junitxml=eval-results.xml -o junit_family=xunit1
 """
+import json
 import os
 import re
 import sys
-
-import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import app  # noqa: E402
@@ -29,8 +29,11 @@ def check_variable_names(names, count):
     return failures
 
 
-@pytest.mark.skipif(not app.OPENROUTER_API_KEY, reason="OPENROUTER_API_KEY not set")
-def test_variable_names_stay_camel_case_for_python_context():
+def test_variable_names_stay_camel_case_for_python_context(record_property):
     # Python context tempts snake_case; the prompt demands camelCase and a bare JSON array.
-    names = app.generate_names_with_llm("variable", "Python script that reads CSV invoices and totals them per client", 5)
-    assert check_variable_names(names, 5) == []
+    category, context, count = "variable", "Python script that reads CSV invoices and totals them per client", 5
+    record_property("input", json.dumps({"category": category, "context": context, "count": count}))
+    assert app.OPENROUTER_API_KEY, "OPENROUTER_API_KEY is not set"
+    names = app.generate_names_with_llm(category, context, count)
+    record_property("output", json.dumps(names))
+    assert check_variable_names(names, count) == []
