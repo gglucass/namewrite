@@ -1,0 +1,64 @@
+name: evals
+
+on:
+  pull_request:
+    paths:
+      - "app.py"
+      - "evals/**"
+      - "requirements.txt"
+      - ".github/workflows/evals.yml"
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Cancel a pull request's outdated run; each push to main keeps its own, the baseline evalship compares with.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  # A merge's push skips the evals its pull request ran on the same code in the last 6 hours: evalship copies its results.
+  merged:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    outputs:
+      ran: ${{ steps.pr.outputs.ran }}
+    steps:
+      - id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          head=$(gh api "repos/$GH_REPO/commits/$GITHUB_SHA/pulls" --jq 'map(select(.merged_at))[0].head.sha // empty') || exit 0
+          tree=$(gh api "repos/$GH_REPO/commits/$GITHUB_SHA" --jq .commit.tree.sha) || exit 0
+          [ -n "$head" ] && [ "$(gh api "repos/$GH_REPO/commits/$head" --jq .commit.tree.sha)" = "$tree" ] || exit 0
+          runs=$(gh run list -w "$(basename "${GITHUB_WORKFLOW_REF%@*}")" -c "$head" -e pull_request -s success --json updatedAt \
+            --jq 'map(select(.updatedAt | fromdate > now - 21600)) | length') || exit 0
+          [ "$runs" = 0 ] || echo "ran=true" >> "$GITHUB_OUTPUT"
+
+  evals:
+    needs: merged
+    if: ${{ !cancelled() && !failure() && needs.merged.outputs.ran != 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt pytest
+      # The checks' own tests, on made-up replies: no model call, not counted as evals.
+      - run: pytest evals/test_name_generation_checks.py
+      # Stays green when an eval fails; evalship's check decides against main.
+      - run: pytest evals/eval_name_generation.py --junitxml=eval-results.xml -o junit_family=xunit1
+        continue-on-error: true
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: evalship-results
+          path: eval-results.xml

@@ -1,6 +1,6 @@
 """Eval for the name-generation prompt. Calls the real model, so plain `pytest` does not collect it.
 
-Run: OPENROUTER_API_KEY=... TINYEVAL_CALLS=eval-calls.jsonl \
+Run (the key comes from .env or the environment): TINYEVAL_CALLS=eval-calls.jsonl \
   pytest evals/eval_name_generation.py --junitxml=eval-results.xml -o junit_family=xunit1
 """
 import json
@@ -35,28 +35,74 @@ sys.path.insert(0, ROOT)
 import app  # noqa: E402
 
 CAMEL_CASE = re.compile(r"^[a-z][a-zA-Z0-9]*$")
+# A tagline: a colon, dash, ! or ?, a comma, or a sentence's full stop. "Snap.io" is still a name.
+TAGLINE = re.compile(r"[:!?—–]|\s-\s|,|\.(\s|$)")
+
+VARIABLE_CASE = {"category": "variable", "context": "Python script that reads CSV invoices and totals them per client", "count": 5}
+# Words from the context and their plain synonyms; generic names like dataProcessor contain none.
+VARIABLE_CONTEXT_WORDS = ("invoice", "csv", "client", "customer", "total", "sum", "amount")
+PROJECT_CASE = {"category": "project", "context": "open-source tool that backs up family photos to cloud storage", "count": 5}
 
 
-def check_variable_names(names, count):
-    """Return a list of failures; empty means pass."""
+def check_names(names, count):
+    """Failures every category shares; empty means pass."""
     if names is None:
         return ["no names: reply was not a JSON array of strings, so the app fell back to random names"]
     failures = []
     if len(names) != count:
         failures.append(f"asked for {count} names, got {len(names)}: {names}")
-    bad = [n for n in names if not CAMEL_CASE.match(n)]
-    if bad:
-        failures.append(f"not camelCase: {bad}")
     if len({n.lower() for n in names}) != len(names):
         failures.append(f"duplicate names: {names}")
     return failures
 
 
-def test_variable_names_stay_camel_case_for_python_context(record_property):
-    # Python context tempts snake_case; the prompt demands camelCase and a bare JSON array.
-    category, context, count = "variable", "Python script that reads CSV invoices and totals them per client", 5
-    record_property("input", json.dumps({"category": category, "context": context, "count": count}))
+def check_variable_names(names, count):
+    failures = check_names(names, count)
+    bad = [n for n in names or [] if not CAMEL_CASE.match(n)]
+    if bad:
+        failures.append(f"not camelCase: {bad}")
+    return failures
+
+
+def check_fits_context(names, words, at_least):
+    fitting = [n for n in names or [] if any(w in n.lower() for w in words)]
+    if names is not None and len(fitting) < at_least:
+        return [f"only {len(fitting)} names fit the context (need {at_least}, with one of {', '.join(words)}): {names}"]
+    return []
+
+
+def check_project_names(names, count):
+    failures = check_names(names, count)
+    long = [n for n in names or [] if len(n.split()) > 3]
+    if long:
+        failures.append(f"more than 3 words: {long}")
+    taglines = [n for n in names or [] if TAGLINE.search(n)]
+    if taglines:
+        failures.append(f"taglines, not names: {taglines}")
+    return failures
+
+
+def score_variable_case(names):
+    return check_variable_names(names, VARIABLE_CASE["count"]) + check_fits_context(names, VARIABLE_CONTEXT_WORDS, 3)
+
+
+def score_project_case(names):
+    return check_project_names(names, PROJECT_CASE["count"])
+
+
+def generate(case, record_property):
+    record_property("input", json.dumps(case))
     assert app.OPENROUTER_API_KEY, "OPENROUTER_API_KEY is not set"
-    names = app.generate_names_with_llm(category, context, count)
+    names = app.generate_names_with_llm(case["category"], case["context"], case["count"])
     record_property("output", json.dumps(names))
-    assert check_variable_names(names, count) == []
+    return names
+
+
+def test_variable_names_stay_camel_case_for_python_context(record_property):
+    # Python context tempts snake_case; the prompt demands camelCase, a bare JSON array and names that fit the context.
+    assert score_variable_case(generate(VARIABLE_CASE, record_property)) == []
+
+
+def test_project_names_stay_short_for_photo_backup_context(record_property):
+    # "project" is the default category; a long context tempts taglines instead of names.
+    assert score_project_case(generate(PROJECT_CASE, record_property)) == []
