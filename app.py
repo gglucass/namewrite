@@ -32,6 +32,27 @@ CATEGORY_PROMPTS = {
 }
 
 
+def record_call(model, messages, response=None, error=None):
+    """For evals: append this AI call to $TINYEVAL_CALLS as one JSON line. Off in production."""
+    path = os.environ.get("TINYEVAL_CALLS")
+    if not path:
+        return
+    entry = {"call": "generate_names", "model": model,
+             "input": "\n\n".join(f"{m['role']}: {m['content']}" for m in messages)}
+    if error is None:
+        try:
+            body = response.json()
+            entry["output"] = body["choices"][0]["message"]["content"]
+            usage = body.get("usage") or {}
+            entry.update({k: usage[u] for k, u in (("input_tokens", "prompt_tokens"), ("output_tokens", "completion_tokens"), ("cost", "cost")) if u in usage})
+        except (ValueError, KeyError, IndexError, TypeError):
+            error = response.text
+    if error is not None:
+        entry["error"] = error
+    with open(path, "a") as f:
+        f.write(json.dumps(entry) + "\n")
+
+
 def generate_names_with_llm(category: str, context: str, count: int) -> list[str]:
     """Generate names using OpenRouter API."""
     if not OPENROUTER_API_KEY:
@@ -44,6 +65,11 @@ def generate_names_with_llm(category: str, context: str, count: int) -> list[str
 
 Return ONLY a JSON array of strings, nothing else. Example: ["Name1", "Name2", "Name3"]"""
 
+    model = "openai/gpt-4o-mini"
+    messages = [
+        {"role": "system", "content": "You are a creative naming assistant. Always respond with only a valid JSON array of strings."},
+        {"role": "user", "content": prompt}
+    ]
     try:
         response = requests.post(
             OPENROUTER_BASE_URL,
@@ -54,16 +80,14 @@ Return ONLY a JSON array of strings, nothing else. Example: ["Name1", "Name2", "
                 "X-Title": "NameWrite"
             },
             json={
-                "model": "openai/gpt-4o-mini",
-                "messages": [
-                    {"role": "system", "content": "You are a creative naming assistant. Always respond with only a valid JSON array of strings."},
-                    {"role": "user", "content": prompt}
-                ],
+                "model": model,
+                "messages": messages,
                 "temperature": 0.8,
                 "max_tokens": 200
             },
             timeout=30
         )
+        record_call(model, messages, response)
 
         # Log response details for debugging
         app.logger.info(f"OpenRouter response status: {response.status_code}")
@@ -92,6 +116,7 @@ Return ONLY a JSON array of strings, nothing else. Example: ["Name1", "Name2", "
         if isinstance(names, list) and all(isinstance(n, str) for n in names):
             return names[:count]
     except requests.exceptions.RequestException as e:
+        record_call(model, messages, error=str(e))
         app.logger.warning(f"OpenRouter request failed: {e}")
     except json.JSONDecodeError as e:
         app.logger.warning(f"Failed to parse response JSON: {e}")
