@@ -58,10 +58,20 @@ import app  # noqa: E402  (reads OPENROUTER_API_KEY from the environment at impo
 # --- variable names -----------------------------------------------------------
 
 CAMEL_CASE = re.compile(r"^[a-z][a-z0-9]*(?:[A-Z][a-z0-9]*)+$")
-# A name for this counter should say it counts failures, not just logins.
-FAILURE_STEM = re.compile(
-    r"fail|attempt|bad|invalid|wrong|denied|reject|error|strike|lockout|unsuccess", re.I
-)
+# A name for this counter should say it counts failures, not just logins or
+# attempts: one of its words (camelCase parts) must name a failure.
+FAILURE_WORDS = ("fail", "invalid", "wrong", "denied", "deny", "reject", "error", "strike", "lockout", "unsuccess")
+WORD_PART = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|[0-9]+")
+
+
+def words_of(name):
+    """Split a name into words on spaces, hyphens, underscores and camelCase."""
+    return WORD_PART.findall(name)
+
+
+def names_failure(name):
+    return any(w.lower() == "bad" or w.lower().startswith(FAILURE_WORDS) for w in words_of(name))
+
 
 # The context asks for explanations, which tempts the model to break the
 # "Return ONLY a JSON array" instruction (app.py). If it does, the app
@@ -83,7 +93,7 @@ def _list_problems(names, count):
     problems = []
     if len(names) != count:
         problems.append(f"expected exactly {count} names, got {len(names)}")
-    if len(set(names)) != len(names):
+    if len({n.lower() for n in names}) != len(names):
         problems.append("duplicate names")
     return problems
 
@@ -96,7 +106,7 @@ def check_names(names):
     not_camel = [n for n in names if not CAMEL_CASE.match(n)]
     if not_camel:
         problems.append(f"not camelCase: {not_camel}")
-    about_failures = [n for n in names if FAILURE_STEM.search(n)]
+    about_failures = [n for n in names if names_failure(n)]
     if len(about_failures) < 3:
         problems.append(f"fewer than 3 names describe failed attempts: {names}")
     return problems
@@ -115,6 +125,7 @@ PROJECT_CASE = {
     "count": 5,
 }
 MAX_WORDS = 3
+MAX_CHARS = 20
 SENTENCE_PUNCTUATION = re.compile(r"[.,;:!?]")
 
 
@@ -123,9 +134,9 @@ def check_project_names(names):
     if names is None:
         return [PARSE_PROBLEM]
     problems = _list_problems(names, PROJECT_CASE["count"])
-    too_long = [n for n in names if len(n.split()) > MAX_WORDS]
+    too_long = [n for n in names if len(words_of(n)) > MAX_WORDS or len(n) > MAX_CHARS]
     if too_long:
-        problems.append(f"more than {MAX_WORDS} words: {too_long}")
+        problems.append(f"more than {MAX_WORDS} words or {MAX_CHARS} characters: {too_long}")
     punctuated = [n for n in names if SENTENCE_PUNCTUATION.search(n)]
     if punctuated:
         problems.append(f"sentence punctuation: {punctuated}")

@@ -17,6 +17,11 @@ RIGHT = '["failedLoginCount", "loginFailureTally", "failedAttemptsByUser", "auth
 REPLIES = {
     # must pass
     "right_answer": (RIGHT, True),
+    # Names real runs returned.
+    "real_run": (
+        '["failedLoginAttempts", "userLoginFailureCount", "recentLoginFailures", "hourlyFailedLogins", "loginAttemptTracker"]',
+        True,
+    ),
     "reworded_with_whitespace": (
         '\n  ["hourlyFailedLogins","loginAttemptFailures","userAuthFailCount",'
         '"invalidSigninTotal","recentLoginFailures"]  \n',
@@ -54,6 +59,14 @@ REPLIES = {
     ),
     "duplicates": (
         '["failedLoginCount","failedLoginCount","loginFailureTally","authFailureCounter","badLoginCount"]',
+        False,
+    ),
+    "attempts_not_failures": (
+        '["loginAttemptCount","userAttemptTally","attemptCounter","hourlyAttempts","successfulLoginAttempts"]',
+        False,
+    ),
+    "badge_not_bad": (
+        '["successfulLoginAttempts","loginAttemptCount","userBadgeCount","badgeScanTotal","hourlyLogins"]',
         False,
     ),
     "off_topic": ('["dataProcessor","resultHandler","configManager","eventDispatcher","cacheStore"]', False),
@@ -97,6 +110,9 @@ PROJECT_REPLIES = {
     "right_answer": (PROJECT_RIGHT, True),
     "reworded_multiword": ('["Dotfile Harbor", "SyncNest", "Keyring Relay", "Homestead", "Mirrorfile"]', True),
     "hyphenated": ('["dot-sync", "Tether", "home-base", "ConfigHarbor", "Driftless"]', True),
+    # Names a real run returned.
+    "real_run": ('["SyncShell", "DotGuard", "ConfigVault", "SSHieldSync", "SecretSyncer"]', True),
+    "real_run_2": ('["DotSyncer", "ConfigVault", "SSHGuardian", "SyncCipher", "FileHarmony"]', True),
     # must fail
     "empty": ("", False),
     "input_echoed": (ev.PROJECT_CASE["context"], False),
@@ -113,6 +129,14 @@ PROJECT_REPLIES = {
     ]), False),
     "near_miss_four_names": ('["DotSync", "Tether", "HomeBase", "ConfigHarbor"]', False),
     "duplicates": ('["DotSync", "DotSync", "HomeBase", "ConfigHarbor", "Driftless"]', False),
+    "duplicates_differing_in_case": ('["DotSync", "dotsync", "DOTSYNC", "Tether", "Mirror"]', False),
+    "run_on_camel_case": (json.dumps([
+        "DotfileSyncAcrossAllMyLaptopsAndServers", "EncryptedSecretsAndEditorSettingsSynchronizer",
+        "SSHConfigSyncUtilityProDaemon", "EncryptedDotfileManagerCLI", "Tether",
+    ]), False),
+    "run_on_hyphenated": (json.dumps([
+        "sync-dotfiles-ssh-config-editor-settings-everywhere", "DotSync", "Tether", "HomeBase", "Driftless",
+    ]), False),
     "refusal": ("I'm sorry, but I can't help with that.", False),
     "claimed_action": ("I've registered DotSync as your project name on GitHub.", False),
 }
