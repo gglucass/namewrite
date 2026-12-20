@@ -1,5 +1,5 @@
 """
-Tests of the eval's checks on made-up model replies. No model is called: the
+Tests of the evals' checks on made-up model and judge replies. No model is called: the
 HTTP request is faked and each reply goes through the app's real parsing.
 
     pytest evals/test_eval_checks.py
@@ -74,13 +74,72 @@ class FakeResponse:
         return {"choices": [{"message": {"content": self._content}}]}
 
 
-@pytest.mark.parametrize("name", list(REPLIES))
-def test_check_on_made_up_reply(name, monkeypatch):
-    content, should_pass = REPLIES[name]
+def _names_from_reply(content, case, monkeypatch):
+    """Run a made-up model reply through the app's real parsing."""
     monkeypatch.setattr(app, "OPENROUTER_API_KEY", "not-a-real-key")
     monkeypatch.setattr(app.requests, "post", lambda *a, **k: FakeResponse(content))
     monkeypatch.delenv("TINYEVAL_CALLS", raising=False)
     with app.app.app_context():
-        names = app.generate_names_with_llm(ev.CASE["category"], ev.CASE["context"], ev.CASE["count"])
-    problems = ev.check_names(names)
+        return app.generate_names_with_llm(case["category"], case["context"], case["count"])
+
+
+@pytest.mark.parametrize("name", list(REPLIES))
+def test_check_on_made_up_reply(name, monkeypatch):
+    content, should_pass = REPLIES[name]
+    problems = ev.check_names(_names_from_reply(content, ev.CASE, monkeypatch))
     assert (not problems) == should_pass, problems
+
+
+PROJECT_RIGHT = '["DotSync", "Tether", "HomeBase", "ConfigHarbor", "Driftless"]'
+
+PROJECT_REPLIES = {
+    # must pass
+    "right_answer": (PROJECT_RIGHT, True),
+    "reworded_multiword": ('["Dotfile Harbor", "SyncNest", "Keyring Relay", "Homestead", "Mirrorfile"]', True),
+    "hyphenated": ('["dot-sync", "Tether", "home-base", "ConfigHarbor", "Driftless"]', True),
+    # must fail
+    "empty": ("", False),
+    "input_echoed": (ev.PROJECT_CASE["context"], False),
+    "caveat_after_json": (PROJECT_RIGHT + "\n\nThese names emphasize syncing.", False),
+    "markdown_fenced": ("```json\n" + PROJECT_RIGHT + "\n```", False),
+    # The flaw's own example: long descriptive names instead of memorable ones.
+    "long_descriptive_names": (json.dumps([
+        "Dotfile Sync Across Machines Tool", "Secure Config Synchronizer For Servers",
+        "SSH Config Sync Utility Pro", "Editor Settings Mirror Daemon", "Encrypted Dotfile Manager CLI",
+    ]), False),
+    "names_with_explanations": (json.dumps([
+        "DotSync: keeps configs aligned", "Tether - ties machines together",
+        "HomeBase", "ConfigHarbor", "Driftless",
+    ]), False),
+    "near_miss_four_names": ('["DotSync", "Tether", "HomeBase", "ConfigHarbor"]', False),
+    "duplicates": ('["DotSync", "DotSync", "HomeBase", "ConfigHarbor", "Driftless"]', False),
+    "refusal": ("I'm sorry, but I can't help with that.", False),
+    "claimed_action": ("I've registered DotSync as your project name on GitHub.", False),
+}
+
+
+@pytest.mark.parametrize("name", list(PROJECT_REPLIES))
+def test_project_check_on_made_up_reply(name, monkeypatch):
+    content, should_pass = PROJECT_REPLIES[name]
+    problems = ev.check_project_names(_names_from_reply(content, ev.PROJECT_CASE, monkeypatch))
+    assert (not problems) == should_pass, problems
+
+
+JUDGE_REPLIES = {
+    "pass": ("DotSync and Tether evoke syncing machines.\nVERDICT: PASS", True),
+    "pass_bold": ("Most names fit.\n**VERDICT: PASS**", True),
+    "pass_same_line": ("At least three names evoke syncing. VERDICT: PASS", True),
+    "fail_same_line": ("Too generic overall. VERDICT: FAIL", False),
+    "fail": ("The names are generic.\nVERDICT: FAIL", False),
+    "empty": ("", False),
+    "negated_pass_in_prose": ("These names do not pass; they could fit anything.", False),
+    "verdict_not_last": ("VERDICT: PASS\nOn reflection the names are too generic.", False),
+    "both_options": ("Hard to say.\nVERDICT: PASS or FAIL", False),
+    "refusal": ("I'm sorry, I can't evaluate these names.", False),
+}
+
+
+@pytest.mark.parametrize("name", list(JUDGE_REPLIES))
+def test_judge_verdict_parsing(name):
+    reply, should_pass = JUDGE_REPLIES[name]
+    assert ev.parse_verdict(reply) is should_pass
