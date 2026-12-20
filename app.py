@@ -32,6 +32,14 @@ CATEGORY_PROMPTS = {
 }
 
 
+def _record_call(record: dict) -> None:
+    """Append one AI call as a JSON line to $TINYEVAL_CALLS, when set (used by evals)."""
+    path = os.environ.get("TINYEVAL_CALLS")
+    if path:
+        with open(path, "a") as f:
+            f.write(json.dumps(record) + "\n")
+
+
 def generate_names_with_llm(category: str, context: str, count: int) -> list[str]:
     """Generate names using OpenRouter API."""
     if not OPENROUTER_API_KEY:
@@ -44,6 +52,17 @@ def generate_names_with_llm(category: str, context: str, count: int) -> list[str
 
 Return ONLY a JSON array of strings, nothing else. Example: ["Name1", "Name2", "Name3"]"""
 
+    model = "openai/gpt-4o-mini"
+    messages = [
+        {"role": "system", "content": "You are a creative naming assistant. Always respond with only a valid JSON array of strings."},
+        {"role": "user", "content": prompt}
+    ]
+    record = {
+        "call": "generate_names",
+        "model": model,
+        "input": "\n\n".join(f"{m['role']}: {m['content']}" for m in messages),
+    }
+
     try:
         response = requests.post(
             OPENROUTER_BASE_URL,
@@ -54,11 +73,8 @@ Return ONLY a JSON array of strings, nothing else. Example: ["Name1", "Name2", "
                 "X-Title": "NameWrite"
             },
             json={
-                "model": "openai/gpt-4o-mini",
-                "messages": [
-                    {"role": "system", "content": "You are a creative naming assistant. Always respond with only a valid JSON array of strings."},
-                    {"role": "user", "content": prompt}
-                ],
+                "model": model,
+                "messages": messages,
                 "temperature": 0.8,
                 "max_tokens": 200
             },
@@ -68,6 +84,7 @@ Return ONLY a JSON array of strings, nothing else. Example: ["Name1", "Name2", "
         # Log response details for debugging
         app.logger.info(f"OpenRouter response status: {response.status_code}")
         if response.status_code != 200:
+            record["error"] = f"HTTP {response.status_code}: {response.text}"
             app.logger.warning(f"OpenRouter error response: {response.text}")
             return None
 
@@ -75,10 +92,17 @@ Return ONLY a JSON array of strings, nothing else. Example: ["Name1", "Name2", "
 
         # Check for API error in response
         if "error" in result:
+            record["error"] = str(result["error"])
             app.logger.warning(f"OpenRouter API error: {result['error']}")
             return None
 
+        usage = result.get("usage") or {}
+        for key, field in (("cost", "cost"), ("prompt_tokens", "input_tokens"), ("completion_tokens", "output_tokens")):
+            if usage.get(key) is not None:
+                record[field] = usage[key]
+
         content = result["choices"][0]["message"]["content"]
+        record["output"] = content
         app.logger.info(f"LLM raw response: '{content}'")
         content = content.strip()
 
@@ -92,13 +116,18 @@ Return ONLY a JSON array of strings, nothing else. Example: ["Name1", "Name2", "
         if isinstance(names, list) and all(isinstance(n, str) for n in names):
             return names[:count]
     except requests.exceptions.RequestException as e:
+        record["error"] = f"request failed: {e}"
         app.logger.warning(f"OpenRouter request failed: {e}")
     except json.JSONDecodeError as e:
         app.logger.warning(f"Failed to parse response JSON: {e}")
     except KeyError as e:
+        record.setdefault("error", f"unexpected response format, missing key: {e}")
         app.logger.warning(f"Unexpected response format, missing key: {e}")
     except Exception as e:
+        record.setdefault("error", str(e))
         app.logger.warning(f"OpenRouter API error: {e}")
+    finally:
+        _record_call(record)
 
     return None
 
