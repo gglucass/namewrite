@@ -63,6 +63,7 @@ CASES = {
         "max_words": 3,
         "fit": "at least 3 of these names evoke what this tool does (syncing, config files, machines, keeping secrets safe), "
         "and would not fit just any software project",
+        "coined": True,
     },
     "company": {
         "context": "we rent electric cargo bikes to families by the month",
@@ -71,8 +72,12 @@ CASES = {
         "max_words": 5,
         "fit": "at least 3 of these names evoke what this company does (bikes, riding, carrying things, families), "
         "and would not fit just any tech company",
+        "coined": True,
     },
 }
+
+# Asked apart from "fit": in one question, the judge let generic names through.
+COINED = "at least 3 of these contain a coined, playful or metaphorical name, and are more than a plain description"
 
 # A dated model, and not the one under test.
 JUDGE_MODEL = "openai/gpt-4o-2024-08-06"
@@ -82,7 +87,7 @@ JUDGE_PROMPT = """An app suggests names. A user asked it for names for this:
 It suggested:
 {names}
 
-Is this statement true? "{fit}"
+Is this statement true? "{statement}"
 
 First write one or two sentences of reasoning. Then write VERDICT: PASS if it is true, or VERDICT: FAIL if it is not, as the last line."""
 
@@ -112,9 +117,9 @@ def passes(judge_reply):
     return bool(re.search(r"\bVERDICT: PASS\W*$", judge_reply or ""))
 
 
-def ask_judge(names, case):
-    """Return the judge's reply on whether the names fit the request."""
-    prompt = JUDGE_PROMPT.format(context=case["context"], names=json.dumps(names), fit=case["fit"])
+def ask_judge(names, case, statement):
+    """Return the judge's reply on whether the statement about the names is true."""
+    prompt = JUDGE_PROMPT.format(context=case["context"], names=json.dumps(names), statement=statement)
     response = requests.post(
         app.OPENROUTER_BASE_URL,
         headers={"Authorization": f"Bearer {app.OPENROUTER_API_KEY}"},
@@ -140,6 +145,7 @@ def test_names(category, record_property, caplog):
     problem = find_problem(names, case)
     assert problem is None, f"{problem}\n{log}"
 
-    verdict = ask_judge(names, case)
-    record_property("judge", verdict)
-    assert passes(verdict), f"The names don't fit the request: {names}\n{verdict}"
+    for statement in [case["fit"]] + ([COINED] if case.get("coined") else []):
+        verdict = ask_judge(names, case, statement)
+        record_property("judge", verdict)
+        assert passes(verdict), f"Not true of {names}: {statement}\n{verdict}"
