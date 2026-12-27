@@ -1,0 +1,50 @@
+name: evals
+
+on:
+  pull_request:
+    # Everything that can change a result. Without this filter, every pull request pays for a run.
+    paths:
+      - app.py
+      - evals/**
+      - requirements.txt
+      - .github/workflows/evals.yml
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Cancel a pull request's outdated run; each push to the default branch keeps its own, the baseline evalship compares with.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  evals:
+    # Pull requests from forks and Dependabot don't get the key.
+    if: github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt pytest
+
+      - name: Test the checks (calls no model)
+        run: python -m pytest evals/test_eval_checks.py
+
+      - name: Run the evals
+        # evalship's check compares the results with main and decides, so a failing eval doesn't fail this job.
+        continue-on-error: true
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: python -m pytest evals/eval_generate_names.py --junitxml=eval-results.xml -o junit_family=xunit1
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: evalship-results
+          path: eval-results.xml

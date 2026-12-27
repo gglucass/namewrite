@@ -1,0 +1,2 @@
+## Evals
+When you change a prompt, a model or an LLM call, add or update a test case for the change in evals/eval_generate_names.py and try it with `python -m pytest evals/eval_generate_names.py`. Before you finish a change to a prompt, a model, an LLM call or the evals, and before you open its pull request, run the evals it affects, as you would its tests: follow https://dev.evalship.com/change.md?repo=gglucass/namewrite, which sends evalship the change's diff with its results.
