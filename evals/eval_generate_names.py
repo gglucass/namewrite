@@ -1,4 +1,5 @@
-"""Evals for the name prompts in app.py: a case per category, and one that asks for reasons too. Calls the real models.
+"""Evals for the name prompts in app.py: a case per category, one that asks for reasons
+too and one without context. Calls the real models.
 
 Run from the repo root, after pip install -r requirements.txt pytest:
     python -m pytest evals/eval_generate_names.py
@@ -37,6 +38,12 @@ def load_key():
 load_key()
 import app  # noqa: E402  It reads the key when it is imported.
 
+# Asked apart from "fit": in one question, the judge let generic names through.
+COINED = "at least 3 of these contain a coined, playful or metaphorical name, and are more than a plain description"
+
+# Asked of the judge, because a reason can follow a name in too many ways for a pattern: "Crust because bread".
+ONLY_NAMES = "every one of these is only a name, and none has its meaning, a reason or a description after it"
+
 CASES = {
     "pet": {
         # A pair tempts the model to nest or group names, which the app can't read.
@@ -63,7 +70,7 @@ CASES = {
         "max_words": 3,
         "fit": "at least 3 of these names evoke what this tool does (syncing, config files, machines, keeping secrets safe), "
         "and would not fit just any software project",
-        "coined": True,
+        "also": COINED,
     },
     "company": {
         "context": "we rent electric cargo bikes to families by the month",
@@ -72,7 +79,7 @@ CASES = {
         "max_words": 5,
         "fit": "at least 3 of these names evoke what this company does (bikes, riding, carrying things, families), "
         "and would not fit just any tech company",
-        "coined": True,
+        "also": COINED,
     },
     "company-reasons": {
         "category": "company",
@@ -81,11 +88,19 @@ CASES = {
         "count": 5,
         "max_words": 4,
         "fit": "at least 3 of these names evoke bread, dough or baking",
+        "also": ONLY_NAMES,
+    },
+    "project-no-context": {
+        "category": "project",
+        # What the app sends when the user only presses the button.
+        "context": "",
+        "count": 5,
+        "max_words": 3,
+        "fit": "at least 3 of these sound like names of a software project, and not like names of pets or people, "
+        "or like a message to the user",
+        "also": COINED,
     },
 }
-
-# Asked apart from "fit": in one question, the judge let generic names through.
-COINED = "at least 3 of these contain a coined, playful or metaphorical name, and are more than a plain description"
 
 # A dated model, and not the one under test.
 JUDGE_MODEL = "openai/gpt-4o-2024-08-06"
@@ -137,7 +152,7 @@ def passes(judge_reply):
 
 def ask_judge(names, case, statement):
     """Return the judge's reply on whether the statement about the names is true."""
-    prompt = JUDGE_PROMPT.format(context=case["context"], names=json.dumps(names), statement=statement)
+    prompt = JUDGE_PROMPT.format(context=case["context"] or "(no details given)", names=json.dumps(names), statement=statement)
     response = requests.post(
         app.OPENROUTER_BASE_URL,
         headers={"Authorization": f"Bearer {app.OPENROUTER_API_KEY}"},
@@ -165,7 +180,7 @@ def test_names(case_name, record_property, caplog):
     problem = find_problem(names, case, reply)
     assert problem is None, f"{problem}\n{log}"
 
-    for statement in [case["fit"]] + ([COINED] if case.get("coined") else []):
+    for statement in filter(None, [case["fit"], case.get("also")]):
         verdict = ask_judge(names, case, statement)
         record_property("judge", verdict)
         assert passes(verdict), f"Not true of {names}: {statement}\n{verdict}"

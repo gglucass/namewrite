@@ -16,6 +16,7 @@ RIGHT = {
     "project": ["DotSync", "Tether", "home-base", "Config Harbor", "SSHGuardian"],
     "company": ["CargoCub", "PedalNest", "Family Wheels", "HaulHop", "Bikely"],
     "company-reasons": ["The Daily Loaf", "Rise & Shine", "Zuurdesem", "Oven-Fresh", "Bread & Butter Co."],
+    "project-no-context": ["CodeCanvas", "Aurora", "Pixel Forge", "byte-size", "NebulaNest"],
 }
 
 
