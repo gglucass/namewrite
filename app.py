@@ -55,6 +55,7 @@ Return ONLY a JSON array of strings, nothing else. Example: ["Name1", "Name2", "
             },
             json={
                 "model": "openai/gpt-4o-mini",
+                "trace": {"call": "generate-names"},
                 "messages": [
                     {"role": "system", "content": "You are a creative naming assistant. Always respond with only a valid JSON array of strings."},
                     {"role": "user", "content": prompt}

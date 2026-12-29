@@ -1,0 +1,7 @@
+gate:
+  fail_on_new_failures: true
+# What evalship checks in production, on each reply of this AI call.
+monitor:
+  generate-names:
+    - json # the app reads the reply as JSON, and shows random names when it can't
+    - replies
