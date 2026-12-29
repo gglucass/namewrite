@@ -26,7 +26,7 @@ FALLBACK_NAMES = {
 
 CATEGORY_PROMPTS = {
     "project": "memorable, modern software project names",
-    "variable": "clean, descriptive variable names",
+    "variable": "clean, descriptive camelCase variable names",
     "company": "catchy, brandable startup names",
     "pet": "cute, friendly pet names"
 }
