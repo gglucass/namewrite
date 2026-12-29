@@ -27,10 +27,10 @@ FALLBACK_NAMES = {
 }
 
 CATEGORY_PROMPTS = {
-    "project": "creative software project names that are memorable and modern",
-    "variable": "clean, descriptive variable names following camelCase convention",
-    "company": "catchy tech startup company names that are brandable",
-    "pet": "cute and friendly pet names"
+    "project": "memorable, modern software project names",
+    "variable": "clean, descriptive variable names",
+    "company": "catchy, brandable startup names",
+    "pet": "cute, friendly pet names"
 }
 
 
@@ -64,7 +64,7 @@ def generate_names_with_llm(category: str, context: str, count: int) -> list[str
     prompt = f"""Generate exactly {count} {category_desc}.
 {f'Context/theme: {context}' if context else ''}
 
-Return ONLY a JSON array of strings, nothing else. Example: ["Name1", "Name2", "Name3"]"""
+Return ONLY a JSON array of strings, with no code block around it. Example: ["Name1", "Name2", "Name3"]"""
 
     try:
         response = requests.post(
@@ -82,7 +82,7 @@ Return ONLY a JSON array of strings, nothing else. Example: ["Name1", "Name2", "
                     {"role": "user", "content": prompt}
                 ],
                 "temperature": 0.8,
-                "max_tokens": 200
+                "max_tokens": 1500
             },
             timeout=30
         )
