@@ -25,10 +25,10 @@ FALLBACK_NAMES = {
 }
 
 CATEGORY_PROMPTS = {
-    "project": "creative software project names that are memorable and modern",
-    "variable": "clean, descriptive variable names following camelCase convention",
-    "company": "catchy tech startup company names that are brandable",
-    "pet": "cute and friendly pet names"
+    "project": "memorable, modern software project names",
+    "variable": "clean, descriptive variable names",
+    "company": "catchy, brandable startup names",
+    "pet": "cute, friendly pet names"
 }
 
 
@@ -61,7 +61,7 @@ Return ONLY a JSON array of strings, nothing else. Example: ["Name1", "Name2", "
                     {"role": "user", "content": prompt}
                 ],
                 "temperature": 0.8,
-                "max_tokens": 200
+                "max_tokens": 1500
             },
             timeout=30
         )
@@ -81,7 +81,7 @@ Return ONLY a JSON array of strings, nothing else. Example: ["Name1", "Name2", "
 
         content = result["choices"][0]["message"]["content"]
         app.logger.info(f"LLM raw response: '{content}'")
-        content = content.strip()
+        content = content.strip().removeprefix("```json").removesuffix("```").strip()
 
         # Handle empty response
         if not content:
