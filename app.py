@@ -10,6 +10,8 @@ import random
 import requests
 from flask import Flask, render_template, jsonify, request
 
+from tinyeval_record import record
+
 app = Flask(__name__)
 
 # OpenRouter configuration
@@ -30,6 +32,26 @@ CATEGORY_PROMPTS = {
     "company": "catchy tech startup company names that are brandable",
     "pet": "cute and friendly pet names"
 }
+
+
+def send_to_evalship(category, context, prompt, result, error=None):
+    """Send an AI call to evalship's Monitor, in the background. Without the key, send nothing."""
+    key = os.environ.get("EVALSHIP_PRODUCTION_KEY")
+    if not key:
+        return
+    usage = result.get("usage") or {}
+    record(
+        "generate-names",
+        url="https://dev.evalship.com/api/v1/calls",
+        key=key,
+        input=f"{category}: {context}",
+        output=result["choices"][0]["message"]["content"] or "",
+        context=prompt,
+        model=result.get("model"),
+        input_tokens=usage.get("prompt_tokens"),
+        output_tokens=usage.get("completion_tokens"),
+        error=error,
+    )
 
 
 def generate_names_with_llm(category: str, context: str, count: int) -> list[str]:
@@ -88,7 +110,12 @@ Return ONLY a JSON array of strings, nothing else. Example: ["Name1", "Name2", "
             return None
 
         # Parse the JSON array from response
-        names = json.loads(content)
+        try:
+            names = json.loads(content)
+        except json.JSONDecodeError:
+            send_to_evalship(category, context, prompt, result, error="The reply is no complete JSON, so the user gets random names")
+            raise
+        send_to_evalship(category, context, prompt, result)
         if isinstance(names, list) and all(isinstance(n, str) for n in names):
             return names[:count]
     except requests.exceptions.RequestException as e:
