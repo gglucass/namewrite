@@ -97,8 +97,8 @@ Return ONLY a JSON array of strings, nothing else. Example: ["Name1", "Name2", "
             app.logger.warning("LLM returned empty content")
             return None
 
-        # Parse the JSON array from response
-        names = json.loads(content)
+        # Parse the JSON array from response, which may come in a Markdown code fence
+        names = json.loads(content.removeprefix("```json").removeprefix("```").removesuffix("```"))
         if isinstance(names, list) and all(isinstance(n, str) for n in names):
             return names[:count]
     except requests.exceptions.RequestException as e:
@@ -131,11 +131,14 @@ def generate_names():
     data = request.get_json()
     category = data.get("category", "project")
     context = data.get("context", "")
-    count = min(data.get("count", 5), 10)
+    count = data.get("count", 5)
+    if type(count) is not int or count < 1:  # type(), as isinstance() lets True through
+        return jsonify({"error": "count must be a whole number of 1 or more"}), 400
+    count = min(count, 10)
 
     # Try LLM generation first
     suggestions = generate_names_with_llm(category, context, count)
-    used_llm = suggestions is not None
+    used_llm = bool(suggestions)
 
     # Fallback to random names if LLM unavailable
     if not suggestions:
@@ -186,4 +189,4 @@ def print_startup_info():
 
 if __name__ == "__main__":
     print_startup_info()
-    app.run(debug=True, host="0.0.0.0", port=8080)
+    app.run(host="0.0.0.0", port=8080)
