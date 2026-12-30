@@ -7,16 +7,17 @@ import unittest
 from pathlib import Path
 
 sys.path[:0] = [str(Path(__file__).resolve().parent.parent), str(Path(__file__).resolve().parent.parent / "evals")]
-from generate_names_eval import all_camel_case, exactly_five, says_pass  # noqa: E402
+from generate_names_eval import all_camel_case, exactly, says_pass  # noqa: E402
 
 
 class ChecksTest(unittest.TestCase):
-    def test_exactly_five(self):
+    def test_exactly(self):
         for names in (["Milo", "Luna", "Oreo", "Nala", "Simba"], ["Milo & Luna", "Salt & Pepper", "Tom", "Kit", "Bo"]):
-            self.assertTrue(exactly_five(names), names)
+            self.assertTrue(exactly(5, names), names)
         for names in (None, [], ["Milo", "Luna"], [""] * 5, ["Milo", "Luna", "Oreo", "Nala", " "], ["Milo"] * 5,
                       ["Milo", "milo ", "Oreo", "Nala", "Simba"], ["a", "b", "c", "d", "e", "f"]):
-            self.assertFalse(exactly_five(names), names)
+            self.assertFalse(exactly(5, names), names)
+        self.assertFalse(exactly(10, ["Milo", "Luna", "Oreo", "Nala", "Simba"]))
 
     def test_all_camel_case(self):
         for names in (["cartTotal", "totalPrice"], ["total", "priceWithTax2", "totalCartURL"]):

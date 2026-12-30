@@ -44,8 +44,9 @@ def all_camel_case(names):
     return bool(names) and all(re.fullmatch(r"[a-z]+([A-Z][a-z]*|[0-9]+)*", n) for n in names)
 
 
-def exactly_five(names):
-    return names is not None and len(names) == 5 and len({n.strip().lower() for n in names} - {""}) == 5
+def exactly(count, names):
+    """The number of names asked for, all different and none blank."""
+    return names is not None and len(names) == count == len({n.strip().lower() for n in names} - {""})
 
 
 def says_pass(reply):
@@ -60,8 +61,8 @@ def judge(names, request):
     """Ask the judge whether the names fit the request. An error is a reply that doesn't pass."""
     prompt = f"""An app was asked for {request}. It suggested: {json.dumps(names)}
 
-PASS if at least three of the suggestions fit that request, else FAIL. A name for something else doesn't fit, \
-and neither do the words of a refusal, a question or the request itself. Give the reason in one sentence, then the verdict."""
+PASS if more than half of the suggestions fit that request, else FAIL. A name for something else doesn't fit, \
+and neither does a sentence, such as a refusal, split into words. Give the reason in one sentence, then the verdict."""
     try:
         response = requests.post(OPENROUTER_BASE_URL, headers={"Authorization": f"Bearer {OPENROUTER_API_KEY}"},
                                  json={"model": JUDGE, "messages": [{"role": "user", "content": prompt}],
@@ -74,18 +75,18 @@ and neither do the words of a refusal, a question or the request itself. Give th
 
 
 class GenerateNamesEval(unittest.TestCase):
-    def check(self, key, name, category, context, request, camel_case=False):
-        names = generate_names_with_llm(category, context, 5)
+    def check(self, key, name, category, context, request, count=5, camel_case=False):
+        names = generate_names_with_llm(category, context, count)
         print("reply:", names)
         failure = verdict = None
-        if not exactly_five(names):
-            failure = "not 5 different names"
+        if not exactly(count, names):
+            failure = f"not {count} different names"
         elif camel_case and not all_camel_case(names):
             failure = "not all camelCase"
         elif not says_pass(verdict := judge(names, request)):
             failure = f"judge: {verdict}"
         RESULTS.append({"key": key, "name": name, "passed": failure is None, "failure": failure,
-                        "input": f"{category}, 5 names: {context}", "output": names,
+                        "input": f"{category}, {count} names: {context}", "output": names,
                         "file": "evals/generate_names_eval.py", "targets": ["app.py#generate_names_with_llm"],
                         "calls": [{"call": "generate-names"}], "metadata": {"judge": verdict}})
         self.assertIsNone(failure, names)
@@ -93,19 +94,24 @@ class GenerateNamesEval(unittest.TestCase):
     def test_variable_names_stay_camel_case_for_python(self):
         self.check("variable-names-camel-case", "Variable names stay camelCase for a Python script", "variable",
                    "total price of a shopping cart, in a Python script next to tax_rate and item_count",
-                   "names for variables in a shopping cart's price calculation", camel_case=True)
+                   "names for the variable that holds a shopping cart's total price (a subtotal or final price fits; "
+                   "a tax, a discount, a count or one item's price doesn't)", camel_case=True)
 
     def test_returns_five_names_when_context_mentions_two_pets(self):
         self.check("five-names-for-two-pets", "Returns five names when the context mentions two pets", "pet",
                    "our two new kittens, a brother and a sister", "cute names for two pet kittens")
 
     def test_project_names_fit_the_context(self):
-        self.check("project-names-fit-context", "Project names fit an app for day hikes", "project",
-                   "an app that helps beginners plan day hikes", "names for an app that plans day hikes, each hinting at hiking, trails or the outdoors")
+        self.check("project-names-fit-context", "Ten project names fit an app for day hikes", "project",
+                   "an app that helps beginners plan day hikes",
+                   "memorable names, not plain descriptions, for an app that plans day hikes, "
+                   "each hinting at hiking, trails or the outdoors", count=10)
 
     def test_company_names_fit_the_context(self):
         self.check("company-names-fit-context", "Company names fit an online payroll startup", "company",
-                   "online payroll for small restaurants", "names for a startup that runs payroll for small restaurants, each hinting at pay or staff")
+                   "online payroll for small restaurants",
+                   "catchy, brandable names, not plain descriptions, for a startup that runs payroll "
+                   "for small restaurants, each hinting at pay or staff")
 
 
 if __name__ == "__main__":
