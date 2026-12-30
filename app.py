@@ -10,6 +10,8 @@ import random
 import requests
 from flask import Flask, render_template, jsonify, request
 
+from tinyeval_record import record
+
 app = Flask(__name__)
 
 # OpenRouter configuration
@@ -30,6 +32,13 @@ CATEGORY_PROMPTS = {
     "company": "catchy tech startup company names that are brandable",
     "pet": "cute and friendly pet names"
 }
+
+
+def monitor_call(name: str, sent: str, answered: str) -> None:
+    """Send an AI call to evalship's Monitor when EVALSHIP_PRODUCTION_KEY is set."""
+    key = os.environ.get("EVALSHIP_PRODUCTION_KEY")
+    if key:
+        record(name, url="https://dev.evalship.com/api/v1/calls", key=key, input=sent, output=answered)
 
 
 def generate_names_with_llm(category: str, context: str, count: int) -> list[str]:
@@ -80,6 +89,7 @@ Return ONLY a JSON array of strings, nothing else. Example: ["Name1", "Name2", "
 
         content = result["choices"][0]["message"]["content"]
         app.logger.info(f"LLM raw response: '{content}'")
+        monitor_call("generate-names", prompt, content)
         content = content.strip()
 
         # Handle empty response
