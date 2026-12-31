@@ -7,6 +7,7 @@ Uses OpenRouter API for LLM-powered name generation
 import os
 import json
 import random
+import re
 import requests
 from flask import Flask, render_template, jsonify, request
 
@@ -97,9 +98,9 @@ Return ONLY a JSON array of strings, nothing else. Example: ["Name1", "Name2", "
             app.logger.warning("LLM returned empty content")
             return None
 
-        # Parse the JSON array from response
-        names = json.loads(content)
-        if isinstance(names, list) and all(isinstance(n, str) for n in names):
+        # Parse the JSON array from response, also when the model wraps it in a code fence
+        names = json.loads(re.sub(r"^```\w*\s*|\s*```$", "", content))
+        if names and isinstance(names, list) and all(isinstance(n, str) for n in names):
             return names[:count]
     except requests.exceptions.RequestException as e:
         app.logger.warning(f"OpenRouter request failed: {e}")
@@ -131,7 +132,10 @@ def generate_names():
     data = request.get_json()
     category = data.get("category", "project")
     context = data.get("context", "")
-    count = min(data.get("count", 5), 10)
+    try:
+        count = max(1, min(int(data.get("count", 5)), 10))
+    except (TypeError, ValueError, OverflowError):
+        return jsonify({"error": "count must be a number from 1 to 10"}), 400
 
     # Try LLM generation first
     suggestions = generate_names_with_llm(category, context, count)
@@ -186,4 +190,4 @@ def print_startup_info():
 
 if __name__ == "__main__":
     print_startup_info()
-    app.run(debug=True, host="0.0.0.0", port=8080)
+    app.run(host="0.0.0.0", port=8080)  # FLASK_DEBUG=1 turns the debugger on
