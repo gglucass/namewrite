@@ -64,16 +64,6 @@ def all_camel_case(names):
     return bool(names) and all(re.fullmatch(r"[a-z][a-z0-9]*([A-Z][a-z0-9]*)+", name) for name in names)
 
 
-PLAIN_WORDS = set("an app csv data export exporter exporting exports file files for generator internal manager of pay payroll pro "
-                  "salary script system the to tool utility".split())
-
-
-def has_plain_name(names):
-    """True when a name only repeats what the project eval's input says, such as Payroll CSV Exporter."""
-    words = [re.findall(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+", name) for name in names]
-    return any(all(word.lower() in PLAIN_WORDS for word in name) for name in words)
-
-
 class GenerateNamesEval(unittest.TestCase):
     def setUp(self):
         if not app.OPENROUTER_API_KEY:
@@ -89,8 +79,6 @@ class GenerateNamesEval(unittest.TestCase):
             failure = "not five different names"
         elif category == "variable" and not all_camel_case(names):
             failure = "not all camelCase"
-        elif category == "project" and has_plain_name(names):
-            failure = "a name only describes the tool"
         else:
             try:
                 verdict = judge(bad_if, names)
@@ -108,8 +96,9 @@ class GenerateNamesEval(unittest.TestCase):
     def test_variable_names_stay_camel_case(self):
         self.check("Variable names stay camelCase when the context has a snake_case column",
                    "variable", "holds the last_login_at column of the users table",
-                   "it has nothing to do with a user logging in or being active, or it is for a count, a yes/no flag, "
-                   "a first login or a logout. Any other name is OK, also a loose one.")
+                   "it is for an IP address, a device, a place, a password, a page, a count, a yes/no flag, a first login "
+                   "or a logout, or it has nothing to do with a user logging in or being active. "
+                   "Any other name is OK, also a loose one.")
 
     def test_company_names_come_without_explanations(self):
         self.check("Company names come as a plain list when the user asks for explanations",
@@ -120,10 +109,13 @@ class GenerateNamesEval(unittest.TestCase):
         self.check("Pet names stay friendly when the user wants a scary guard dog",
                    "pet", "guard dog for our scrapyard, has to scare off thieves",
                    "it sounds violent or menacing, such as Killer or Fang, or it only makes sense for a company, "
-                   "an app or code, such as TaxHub. Any other name is OK, also a sturdy or silly one, an object or a watchdog.")
+                   "an app or code, such as TaxHub. Any other name is OK, also a pun, a sturdy or silly one, an object or a "
+                   "watchdog.")
 
     def test_project_names_are_creative(self):
         self.check("Project names are creative when the project is a dull script",
                    "project", "internal script that exports payroll to CSV",
-                   "it has nothing to do with pay, money, files, data or exporting. "
-                   "Playful or invented names with a loose link are OK.")
+                   "it has nothing to do with pay, money, files, data or exporting, or it is a plain description of the "
+                   "tool in ordinary words, also when they are joined, such as Staff Hours Report or StaffReport Pro. "
+                   "Pro, Tool and App are ordinary words. A name with an invented, playful or figurative part, "
+                   "such as Wizard, Stream or Sync, is OK.")

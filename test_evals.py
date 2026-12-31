@@ -21,12 +21,6 @@ class ChecksTest(unittest.TestCase):
             self.assertFalse(evals.all_camel_case(CAMEL[:4] + [wrong]), wrong)
         self.assertFalse(evals.all_camel_case(None))
 
-    def test_plain_project_names(self):
-        creative = ["PayRoller", "CSVee", "PayStream Exporter", "ExportEase", "Payroll Pipeline"]
-        self.assertFalse(evals.has_plain_name(creative))
-        for plain in ("Payroll CSV Exporter", "PayExport Pro", "CSVExporter", "payroll_export", "Payroll Export Tool"):
-            self.assertTrue(evals.has_plain_name(creative[:4] + [plain]), plain)
-
     def test_verdict_must_be_a_clear_pass(self):
         for verdict in ("1. fine, OK\n\nPASS", "PASS", "fine\n**PASS**\n"):
             self.assertTrue(evals.passes(verdict), verdict)
