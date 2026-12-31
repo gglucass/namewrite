@@ -65,17 +65,15 @@ def all_camel_case(names):
 
 
 class GenerateNamesEval(unittest.TestCase):
-    def setUp(self):
-        if not app.OPENROUTER_API_KEY:
-            self.fail("OPENROUTER_API_KEY is not set, so no prompt was tested")
-
     @classmethod
     def tearDownClass(cls):
         Path("eval-results.json").write_text(json.dumps({"schema": "evalship/v1", "evals": RESULTS}, indent=2))
 
     def check(self, name, category, context, bad_if):
         names = app.generate_names_with_llm(category, context, 5)
-        if not five_different(names):
+        if not app.OPENROUTER_API_KEY:
+            failure = "OPENROUTER_API_KEY is not set, so no prompt was tested"
+        elif not five_different(names):
             failure = "not five different names"
         elif category == "variable" and not all_camel_case(names):
             failure = "not all camelCase"

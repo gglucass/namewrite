@@ -37,6 +37,7 @@ class ChecksTest(unittest.TestCase):
         with mock.patch("app.OPENROUTER_API_KEY", key), mock.patch("requests.post", post), \
                 mock.patch.object(evals, "RESULTS", []), mock.patch.object(evals.Path, "write_text"):
             suite.run(result)
+            self.assertEqual([r["passed"] for r in evals.RESULTS].count(False), len(result.failures))
         self.assertEqual((result.testsRun, result.errors, result.skipped), (4, [], []))
         return len(result.failures)
 
